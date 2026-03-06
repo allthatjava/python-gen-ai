@@ -1,0 +1,47 @@
+services:
+  vector-db:
+    image: qdrant/qdrant
+    container_name: qdrant
+    ports:
+      - 6333:6333
+  valkey:
+    image: valkey/valkey
+    container_name: valkey
+    ports: 
+      - 6379:6379
+  app:
+    image: python:3.12
+    container_name: genai-app
+    build:
+      context: .
+    volumes:
+      - .:/app:cached
+    working_dir: /app
+    ports:
+      - "8000:8000"
+    depends_on:
+      - valkey
+      - vector-db
+    command: > 
+      bash -c "
+      python -m venv .venv &&
+      source .venv/bin/activate &&
+      pip install --upgrade pip &&
+      pip install -r /app/requirements.txt &&
+      python -m examples.rag.main
+      "
+  worker:
+    image: python:3.12
+    container_name: rq-worker
+    working_dir: /app
+    volumes:
+      - .:/app:cached
+    depends_on:
+      - valkey
+    command: >
+      bash -c "
+      python -m venv .venv &&
+      source .venv/bin/activate &&
+      pip install -r requirements.txt &&
+      rq worker --url redis://valkey:6379
+      "
